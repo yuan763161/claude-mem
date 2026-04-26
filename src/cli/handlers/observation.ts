@@ -28,26 +28,11 @@ async function sendObservationToWorker(requestBody: string, toolName: string): P
 
 export const observationHandler: EventHandler = {
   async execute(input: NormalizedHookInput): Promise<HookResult> {
-    // Ensure worker is running before any other logic
-    const workerReady = await ensureWorkerRunning();
-    if (!workerReady) {
-      // Worker not available - skip observation gracefully
-      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
-    }
-
     const { sessionId, cwd, toolName, toolInput, toolResponse } = input;
     const platformSource = normalizePlatformSource(input.platform);
 
-    if (!toolName) {
-      // No tool name provided - skip observation gracefully
-      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
-    }
-
-    const toolStr = logger.formatTool(toolName, toolInput);
-
-    logger.dataIn('HOOK', `PostToolUse: ${toolStr}`, {});
-
-    // Validate required fields before sending to worker
+    // Validate cwd before any worker bootstrap so internal observer hooks can
+    // return without starting recovery or LLM processing.
     if (!cwd) {
       throw new Error(`Missing cwd in PostToolUse hook input for session ${sessionId}, tool ${toolName}`);
     }
@@ -57,6 +42,22 @@ export const observationHandler: EventHandler = {
       logger.debug('HOOK', 'observation: project skipped (internal or excluded)', { cwd, toolName });
       return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
     }
+
+    // Ensure worker is running before any other logic
+    const workerReady = await ensureWorkerRunning();
+    if (!workerReady) {
+      // Worker not available - skip observation gracefully
+      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
+    }
+
+    if (!toolName) {
+      // No tool name provided - skip observation gracefully
+      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
+    }
+
+    const toolStr = logger.formatTool(toolName, toolInput);
+
+    logger.dataIn('HOOK', `PostToolUse: ${toolStr}`, {});
 
     // Send to worker - worker handles privacy check and database operations
     const requestBody = JSON.stringify({

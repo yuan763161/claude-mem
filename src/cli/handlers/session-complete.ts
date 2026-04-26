@@ -13,6 +13,8 @@ import type { EventHandler, NormalizedHookInput, HookResult } from '../types.js'
 import { ensureWorkerRunning, workerHttpRequest } from '../../shared/worker-utils.js';
 import { logger } from '../../utils/logger.js';
 import { normalizePlatformSource } from '../../shared/platform-source.js';
+import { shouldSkipForClaudeMem } from '../../utils/project-filter.js';
+import { HOOK_EXIT_CODES } from '../../shared/hook-constants.js';
 
 async function sendSessionCompleteRequest(sessionId: string, platformSource: string): Promise<void> {
   const response = await workerHttpRequest('/api/sessions/complete', {
@@ -31,6 +33,16 @@ async function sendSessionCompleteRequest(sessionId: string, platformSource: str
 
 export const sessionCompleteHandler: EventHandler = {
   async execute(input: NormalizedHookInput): Promise<HookResult> {
+    // The observer's own Stop/SessionEnd hooks must not complete or mutate
+    // internal observer sessions in the normal user-session lifecycle.
+    if (shouldSkipForClaudeMem({ cwd: input.cwd })) {
+      logger.debug('HOOK', 'session-complete: project skipped (internal or excluded)', {
+        sessionId: input.sessionId,
+        cwd: input.cwd
+      });
+      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
+    }
+
     // Ensure worker is running
     const workerReady = await ensureWorkerRunning();
     if (!workerReady) {

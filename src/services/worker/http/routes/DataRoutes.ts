@@ -20,6 +20,7 @@ import type { WorkerService } from '../../../worker-service.js';
 import { BaseRouteHandler } from '../BaseRouteHandler.js';
 import { normalizePlatformSource } from '../../../../shared/platform-source.js';
 import { getObservationsByFilePath } from '../../../sqlite/observations/get.js';
+import { isInternalPromptText } from '../../../../utils/project-filter.js';
 import { shouldSkipForClaudeMem } from '../../../../utils/project-filter.js';
 
 export class DataRoutes extends BaseRouteHandler {
@@ -244,7 +245,7 @@ export class DataRoutes extends BaseRouteHandler {
     const store = this.dbManager.getSessionStore();
     const prompts = store.getUserPromptsByIds([id]);
 
-    if (prompts.length === 0) {
+    if (prompts.length === 0 || isInternalPromptText(prompts[0].prompt_text)) {
       this.notFound(res, `Prompt #${id} not found`);
       return;
     }

@@ -12,6 +12,7 @@ import {
   isInternalSessionProject,
   isProjectExcludedFromAll,
   shouldSkipForClaudeMem,
+  isInternalPromptText,
   invalidateExcludedCache,
 } from '../../src/utils/project-filter.js';
 import { invalidateObserverDirCache } from '../../src/shared/paths.js';
@@ -214,6 +215,15 @@ describe('Project Filter', () => {
       // Explicit invalidation forces re-read
       invalidateExcludedCache();
       expect(isProjectExcludedFromAll('foo')).toBe(false);
+    });
+  });
+
+  describe('isInternalPromptText', () => {
+    it('detects Claude-Mem observer prompt preambles', () => {
+      expect(isInternalPromptText('You are a Claude-Mem, a specialized observer tool')).toBe(true);
+      expect(isInternalPromptText('Hello memory agent, you are continuing to observe the primary Claude session.')).toBe(true);
+      expect(isInternalPromptText('<observed_from_primary_session>')).toBe(true);
+      expect(isInternalPromptText('Normal user request')).toBe(false);
     });
   });
 });

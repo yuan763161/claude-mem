@@ -192,3 +192,17 @@ export function shouldSkipForClaudeMem(opts: { cwd?: string; project?: string })
   if (opts.project && isProjectExcludedFromAll(opts.project)) return true;
   return false;
 }
+
+/**
+ * True iff a stored user prompt is one of claude-mem's own observer prompts
+ * or tool-event envelopes. These legacy rows can be attached to either the
+ * observer project or the primary project, so project filtering alone is not
+ * sufficient.
+ */
+export function isInternalPromptText(promptText: string | undefined | null): boolean {
+  if (!promptText) return false;
+  const text = promptText.trimStart();
+  return text.startsWith('You are a Claude-Mem')
+    || text.startsWith('Hello memory agent')
+    || text.startsWith('<observed_from_primary_session>');
+}

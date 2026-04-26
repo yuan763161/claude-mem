@@ -37,6 +37,16 @@ async function fetchSemanticContext(
 
 export const sessionInitHandler: EventHandler = {
   async execute(input: NormalizedHookInput): Promise<HookResult> {
+    const { sessionId, prompt: rawPrompt } = input;
+    const cwd = input.cwd ?? process.cwd();  // Match context.ts fallback (#1918)
+
+    // Skip internal/excluded projects before bootstrapping the worker. The
+    // observer's own UserPromptSubmit hook must not start recovery or LLM work.
+    if (shouldSkipForClaudeMem({ cwd })) {
+      logger.info('HOOK', 'session-init: project skipped (internal or excluded)', { cwd });
+      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
+    }
+
     // Ensure worker is running before any other logic
     const workerReady = await ensureWorkerRunning();
     if (!workerReady) {
@@ -44,18 +54,9 @@ export const sessionInitHandler: EventHandler = {
       return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
     }
 
-    const { sessionId, prompt: rawPrompt } = input;
-    const cwd = input.cwd ?? process.cwd();  // Match context.ts fallback (#1918)
-
     // Guard: Codex CLI and other platforms may not provide a session_id (#744)
     if (!sessionId) {
       logger.warn('HOOK', 'session-init: No sessionId provided, skipping (Codex CLI or unknown platform)');
-      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
-    }
-
-    // Skip if cwd is internal (observer subprocess) or project is user-excluded.
-    if (shouldSkipForClaudeMem({ cwd })) {
-      logger.info('HOOK', 'session-init: project skipped (internal or excluded)', { cwd });
       return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
     }
 

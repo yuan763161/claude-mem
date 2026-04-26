@@ -2242,6 +2242,9 @@ export class SessionStore {
       FROM user_prompts up
       JOIN sdk_sessions s ON up.content_session_id = s.content_session_id
       WHERE up.id IN (${placeholders}) ${projectFilter}
+        AND up.prompt_text NOT LIKE 'You are a Claude-Mem%'
+        AND up.prompt_text NOT LIKE 'Hello memory agent%'
+        AND up.prompt_text NOT LIKE '<observed_from_primary_session>%'
       ORDER BY up.created_at_epoch ${orderClause}
       ${limitClause}
     `);
@@ -2440,6 +2443,9 @@ export class SessionStore {
       FROM user_prompts p
       LEFT JOIN sdk_sessions s ON p.content_session_id = s.content_session_id
       WHERE p.id = ?
+        AND p.prompt_text NOT LIKE 'You are a Claude-Mem%'
+        AND p.prompt_text NOT LIKE 'Hello memory agent%'
+        AND p.prompt_text NOT LIKE '<observed_from_primary_session>%'
       LIMIT 1
     `);
 
@@ -2473,6 +2479,9 @@ export class SessionStore {
       FROM user_prompts p
       LEFT JOIN sdk_sessions s ON p.content_session_id = s.content_session_id
       WHERE p.id IN (${placeholders})
+        AND p.prompt_text NOT LIKE 'You are a Claude-Mem%'
+        AND p.prompt_text NOT LIKE 'Hello memory agent%'
+        AND p.prompt_text NOT LIKE '<observed_from_primary_session>%'
       ORDER BY p.created_at_epoch DESC
     `);
 

@@ -12,11 +12,22 @@ import { logger } from '../../utils/logger.js';
 import { extractLastMessage } from '../../shared/transcript-parser.js';
 import { HOOK_EXIT_CODES } from '../../shared/hook-constants.js';
 import { normalizePlatformSource } from '../../shared/platform-source.js';
+import { shouldSkipForClaudeMem } from '../../utils/project-filter.js';
 
 const SUMMARIZE_TIMEOUT_MS = 5000;
 
 export const summarizeHandler: EventHandler = {
   async execute(input: NormalizedHookInput): Promise<HookResult> {
+    // The observer's own Claude subprocess runs under observer-sessions. Stop
+    // hooks from that cwd must not bootstrap the worker or queue summaries.
+    if (shouldSkipForClaudeMem({ cwd: input.cwd })) {
+      logger.debug('HOOK', 'Skipping summary: internal or excluded project', {
+        sessionId: input.sessionId,
+        cwd: input.cwd
+      });
+      return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
+    }
+
     // Skip summaries in subagent context — subagents do not own the session summary.
     // Gate on agentId only: that field is present exclusively for Task-spawned subagents.
     // agentType alone (no agentId) indicates `--agent`-started main sessions, which still

@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger.js';
 import path from 'path';
 import { getObserverSessionsDir, USER_SETTINGS_PATH } from '../../shared/paths.js';
 import { SettingsDefaultsManager } from '../../shared/SettingsDefaultsManager.js';
+import { shouldSkipForClaudeMem } from '../../utils/project-filter.js';
 import type { PaginatedResult, Observation, Summary, UserPrompt } from '../worker-types.js';
 
 export class PaginationHelper {
@@ -114,6 +115,10 @@ export class PaginationHelper {
    * Get paginated observations
    */
   getObservations(offset: number, limit: number, project?: string, platformSource?: string): PaginatedResult<Observation> {
+    if (project && shouldSkipForClaudeMem({ project })) {
+      return { items: [], hasMore: false, offset, limit };
+    }
+
     const db = this.dbManager.getSessionStore().db;
     let query = `
       SELECT
@@ -180,6 +185,10 @@ export class PaginationHelper {
    * Get paginated summaries
    */
   getSummaries(offset: number, limit: number, project?: string, platformSource?: string): PaginatedResult<Summary> {
+    if (project && shouldSkipForClaudeMem({ project })) {
+      return { items: [], hasMore: false, offset, limit };
+    }
+
     const db = this.dbManager.getSessionStore().db;
 
     let query = `
@@ -239,6 +248,10 @@ export class PaginationHelper {
    * Get paginated user prompts
    */
   getPrompts(offset: number, limit: number, project?: string, platformSource?: string): PaginatedResult<UserPrompt> {
+    if (project && shouldSkipForClaudeMem({ project })) {
+      return { items: [], hasMore: false, offset, limit };
+    }
+
     const db = this.dbManager.getSessionStore().db;
 
     let query = `
@@ -257,6 +270,10 @@ export class PaginationHelper {
     const params: any[] = [];
 
     const conditions: string[] = [];
+
+    conditions.push("up.prompt_text NOT LIKE 'You are a Claude-Mem%'");
+    conditions.push("up.prompt_text NOT LIKE 'Hello memory agent%'");
+    conditions.push("up.prompt_text NOT LIKE '<observed_from_primary_session>%'");
 
     if (project) {
       conditions.push('s.project = ?');

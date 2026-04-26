@@ -22,6 +22,7 @@ import type { TimelineItem } from './TimelineService.js';
 import type { ObservationSearchResult, SessionSummarySearchResult, UserPromptSearchResult } from '../sqlite/types.js';
 import { logger } from '../../utils/logger.js';
 import { getProjectContext } from '../../utils/project-name.js';
+import { isInternalPromptText, shouldSkipForClaudeMem } from '../../utils/project-filter.js';
 import { formatDate, formatTime, formatDateTime, extractFirstFile, groupByDate, estimateTokens } from '../../shared/timeline-formatting.js';
 import { ModeManager } from '../domain/ModeManager.js';
 
@@ -314,6 +315,15 @@ export class SearchManager {
         chromaFailed = true;
       }
     }
+
+    // Internal observer-session rows and user-excluded projects must not leak
+    // through search, even if legacy rows still exist in SQLite/Chroma.
+    observations = observations.filter(obs => !shouldSkipForClaudeMem({ project: obs.project }));
+    sessions = sessions.filter(session => !shouldSkipForClaudeMem({ project: session.project }));
+    prompts = prompts.filter(prompt =>
+      !shouldSkipForClaudeMem({ project: (prompt as any).project })
+      && !isInternalPromptText(prompt.prompt_text)
+    );
 
     const totalResults = observations.length + sessions.length + prompts.length;
 
@@ -1180,6 +1190,11 @@ export class SearchManager {
         logger.warn('SEARCH', 'FTS fallback failed for user prompts', {}, ftsError instanceof Error ? ftsError : undefined);
       }
     }
+
+    results = results.filter(prompt =>
+      !shouldSkipForClaudeMem({ project: (prompt as any).project }) &&
+      !isInternalPromptText(prompt.prompt_text)
+    );
 
     if (results.length === 0) {
       return {

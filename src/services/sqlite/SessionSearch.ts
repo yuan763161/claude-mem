@@ -610,6 +610,10 @@ export class SessionSearch {
 
     // Build filter conditions (join with sdk_sessions for project filtering)
     const baseConditions: string[] = [];
+    baseConditions.push("up.prompt_text NOT LIKE 'You are a Claude-Mem%'");
+    baseConditions.push("up.prompt_text NOT LIKE 'Hello memory agent%'");
+    baseConditions.push("up.prompt_text NOT LIKE '<observed_from_primary_session>%'");
+
     if (filters.project) {
       baseConditions.push('s.project = ?');
       params.push(filters.project);
@@ -641,7 +645,7 @@ export class SessionSearch {
         : 'ORDER BY up.created_at_epoch DESC';
 
       const sql = `
-        SELECT up.*
+        SELECT up.*, s.project, s.memory_session_id
         FROM user_prompts up
         JOIN sdk_sessions s ON up.content_session_id = s.content_session_id
         ${whereClause}
@@ -665,7 +669,7 @@ export class SessionSearch {
       : 'ORDER BY up.created_at_epoch DESC';
 
     const sql = `
-      SELECT up.*
+      SELECT up.*, s.project, s.memory_session_id
       FROM user_prompts up
       JOIN sdk_sessions s ON up.content_session_id = s.content_session_id
       ${whereClause}

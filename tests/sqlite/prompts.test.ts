@@ -12,6 +12,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { ClaudeMemDatabase } from '../../src/services/sqlite/Database.js';
 import {
   saveUserPrompt,
+  getPromptById,
+  getPromptsByIds,
+  getUserPromptsByIds,
   getPromptNumberFromUserPrompts,
 } from '../../src/services/sqlite/Prompts.js';
 import { createSDKSession } from '../../src/services/sqlite/Sessions.js';
@@ -66,6 +69,23 @@ describe('Prompts Module', () => {
       const id2 = saveUserPrompt(db, sessionB, 1, 'Prompt B1');
 
       expect(id1).not.toBe(id2);
+    });
+  });
+
+  describe('internal prompt filtering', () => {
+    it('excludes Claude-Mem observer prompts from prompt read helpers', () => {
+      const contentSessionId = createSession('internal-prompt-session');
+      const normalId = saveUserPrompt(db, contentSessionId, 1, 'Normal user request');
+      const observerId = saveUserPrompt(
+        db,
+        contentSessionId,
+        2,
+        'Hello memory agent, you are continuing to observe the primary Claude session.'
+      );
+
+      expect(getPromptById(db, observerId)).toBeNull();
+      expect(getPromptsByIds(db, [normalId, observerId]).map(prompt => prompt.id)).toEqual([normalId]);
+      expect(getUserPromptsByIds(db, [normalId, observerId]).map(prompt => prompt.id)).toEqual([normalId]);
     });
   });
 

@@ -31,8 +31,12 @@ mock.module('../../../src/shared/SettingsDefaultsManager.js', () => ({
 // subagent context. It throws so we can assert "never called" by proving
 // the handler returns success anyway.
 const workerCallLog: Array<{ path: string; options: any }> = [];
+let ensureWorkerRunningCalls = 0;
 mock.module('../../../src/shared/worker-utils.js', () => ({
-  ensureWorkerRunning: () => Promise.resolve(true),
+  ensureWorkerRunning: () => {
+    ensureWorkerRunningCalls++;
+    return Promise.resolve(true);
+  },
   getWorkerPort: () => 37777,
   workerHttpRequest: (apiPath: string, options?: any) => {
     workerCallLog.push({ path: apiPath, options });
@@ -42,6 +46,11 @@ mock.module('../../../src/shared/worker-utils.js', () => ({
   },
 }));
 
+let shouldSkipForClaudeMemValue = false;
+mock.module('../../../src/utils/project-filter.js', () => ({
+  shouldSkipForClaudeMem: () => shouldSkipForClaudeMemValue,
+}));
+
 // Suppress logger during tests
 import { logger } from '../../../src/utils/logger.js';
 
@@ -49,6 +58,8 @@ let loggerSpies: ReturnType<typeof spyOn>[] = [];
 
 beforeEach(() => {
   workerCallLog.length = 0;
+  ensureWorkerRunningCalls = 0;
+  shouldSkipForClaudeMemValue = false;
   loggerSpies = [
     spyOn(logger, 'info').mockImplementation(() => {}),
     spyOn(logger, 'debug').mockImplementation(() => {}),
@@ -64,6 +75,24 @@ afterEach(() => {
 });
 
 describe('summarizeHandler — subagent short-circuit', () => {
+  it('skips internal or excluded projects before starting the worker', async () => {
+    shouldSkipForClaudeMemValue = true;
+    const { summarizeHandler } = await import('../../../src/cli/handlers/summarize.js');
+
+    const result = await summarizeHandler.execute({
+      sessionId: 'observer-session',
+      cwd: '/tmp/test-observer-dir-fixture',
+      platform: 'claude-code',
+      transcriptPath: '/tmp/does-not-matter.jsonl',
+    });
+
+    expect(result.continue).toBe(true);
+    expect(result.suppressOutput).toBe(true);
+    expect(result.exitCode).toBe(0);
+    expect(ensureWorkerRunningCalls).toBe(0);
+    expect(workerCallLog.length).toBe(0);
+  });
+
   it('skips summary and returns SUCCESS when agentId is set', async () => {
     const { summarizeHandler } = await import('../../../src/cli/handlers/summarize.js');
 
